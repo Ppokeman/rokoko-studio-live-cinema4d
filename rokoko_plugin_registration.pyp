@@ -33,22 +33,27 @@ def ReloadRokokoModules():
 
 
 # Import LZ4 module for the correct C4D Python version:
-# Key: C4D major version
+# Key: Python (major, minor) version tuple
 OS_PATHS = {
     c4d.OPERATINGSYSTEM_WIN: "win",
     c4d.OPERATINGSYSTEM_OSX: "mac",
     c4d.OPERATINGSYSTEM_LINUX: "linux",
 }
 PACKAGE_PATHS = {
-    23: "packages",  # Python 3.7.7
-    24: "packages_c4d_R24",  # Python 3.9.1
-    25: "packages_c4d_R24",
-    26: "packages_c4d_R24",
-    2023: "packages_c4d_2023",  # Python 3.10.8
-    2024: "packages_c4d_2024",  # Python 3.11.4
-    2025: "packages_c4d_2024",
-    2026: "packages_c4d_2024",
+    (3, 7): "packages",  # C4D R23
+    (3, 9): "packages_c4d_R24",  # C4D R24-S26
+    (3, 10): "packages_c4d_2023",  # C4D 2023
+    (3, 11): "packages_c4d_2024",  # C4D 2024-2026
 }
+
+
+def GetLZ4PackagePath(pyVersion=None):
+    '''Return bundled LZ4 folder name for a Python (major, minor) tuple.'''
+    if pyVersion is None:
+        pyVersion = sys.version_info[:2]
+    return PACKAGE_PATHS.get(pyVersion)
+
+
 # This needs to be done BEFORE importing any rokoko plugin modules.
 # Here the import path gets added, so all other modules can do a normal import.
 # In this source file LZ4 itself is actually only needed for a test on startup
@@ -59,20 +64,27 @@ try:
     import lz4.frame as lz4f
     print("[Rokoko] LZ4 import provided by C4D")
 except ImportError:
-    currentOS = c4d.GeGetCurrentOS()
-    try:
-        # Fallback to bundled LZ4
-        print(f"[Rokoko] LZ4 package path: {PACKAGE_PATHS[c4dVersionMajor]}")
-        sys.path.insert(
-            0,
-            os.path.join(os.path.dirname(__file__),
-                         PACKAGE_PATHS[c4dVersionMajor],
-                         OS_PATHS[currentOS]))
-        import lz4.frame as lz4f  # noqa: F401
-    except Exception as e:
-        print(f"[Rokoko] LZ4 import failed (OS: {currentOS}, "
-              f"C4D: {c4dVersionMajor}): {e}")
+    packagePath = GetLZ4PackagePath()
+    if packagePath is None:
+        pyVerStr = f"{sys.version_info.major}.{sys.version_info.minor}"
+        print(f"[Rokoko] Unsupported Python version {pyVerStr} for bundled "
+              "LZ4; streaming will be uncompressed.")
         __USE_LZ4__ = False
+    else:
+        currentOS = c4d.GeGetCurrentOS()
+        try:
+            # Fallback to bundled LZ4
+            print(f"[Rokoko] LZ4 package path: {packagePath}")
+            sys.path.insert(
+                0,
+                os.path.join(os.path.dirname(__file__),
+                             packagePath,
+                             OS_PATHS[currentOS]))
+            import lz4.frame as lz4f  # noqa: F401
+        except Exception as e:
+            print(f"[Rokoko] LZ4 import failed (OS: {currentOS}, "
+                  f"C4D: {c4dVersionMajor}): {e}")
+            __USE_LZ4__ = False
 
 import rokoko_ids as rid  # noqa: E402
 from rokoko_utils import (  # noqa: E402
@@ -155,7 +167,7 @@ def WarnNoLZ4():
     '''Open a warning requester if no LZ module available.'''
 
     message = rid.PLUGIN_NAME_COMMAND_MANAGER + "\n\n"
-    message += "Compression module not avalaible!\n"
+    message += "Compression module not available!\n"
     message += "Please set up custom connection in Rokoko Studio.\n\n"
     message += f"See here: {rid.LINK_CONNECTION_INSTRUCTIONS}\n\n"
     message += "Ok: Open instructions in web browser.\n"
