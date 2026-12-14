@@ -8,6 +8,7 @@ some startup/shutdown logic.
 
 import json
 import os
+import platform
 import subprocess
 import sys
 
@@ -36,7 +37,7 @@ def ReloadRokokoModules():
 # Key: Python (major, minor) version tuple
 OS_PATHS = {
     c4d.OPERATINGSYSTEM_WIN: "win",
-    c4d.OPERATINGSYSTEM_OSX: "mac",
+    c4d.OPERATINGSYSTEM_OSX: f"mac_{platform.machine()}",
     c4d.OPERATINGSYSTEM_LINUX: "linux",
 }
 PACKAGE_PATHS = {
@@ -72,14 +73,16 @@ except ImportError:
         __USE_LZ4__ = False
     else:
         currentOS = c4d.GeGetCurrentOS()
+        pyVerStr = f"{sys.version_info.major}.{sys.version_info.minor}"
         try:
             # Fallback to bundled LZ4
-            print(f"[Rokoko] LZ4 package path: {packagePath}")
-            sys.path.insert(
-                0,
-                os.path.join(os.path.dirname(__file__),
-                             packagePath,
-                             OS_PATHS[currentOS]))
+            fullPackagePath = os.path.join(os.path.dirname(__file__),
+                                           packagePath,
+                                           OS_PATHS[currentOS])
+            print(f"[Rokoko] LZ4 package path (OS: {currentOS}, "
+                  f"arch: {platform.machine()}, Python: {pyVerStr}): "
+                  f"{fullPackagePath}")
+            sys.path.insert(0, fullPackagePath)
             import lz4.frame as lz4f  # noqa: F401
         except Exception as e:
             print(f"[Rokoko] LZ4 import failed (OS: {currentOS}, "
